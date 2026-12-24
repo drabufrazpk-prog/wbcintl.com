@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Remix Remix Remix Remix Remix Remix Remix  WBC International — World Business Collaboration isd",
+  "description": "Official corporate introduction website for WBC International (www.wbcintl.com) connecting 100 countries, 1,000 cities, global services, memberships, joint ventures, and international events with direct integration to www.wbcportal.com.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,1449 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny all unlisted paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isUrlOrEmpty(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (val.size() == 0 || val.matches('^https?://.+'));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified()
+        && request.auth.token.email in ['wbcisd@gmail.com', 'drabufrazpk@gmail.com'];
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerified()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidSlotMediaMatch(slotId, mediaType) {
+      return (mediaType == 'flyer' && slotId in ['public-announcement', 'flyer-double', 'flyer', 'flyer-2', 'flyer-3', 'flyer-4'])
+        || (mediaType == 'video' && slotId in ['executive-10s', 'video-10s-1', 'video-10s-2', 'video-10s-3', 'video-10s-4']);
+    }
+
+    function isValidMediaItem(data) {
+      return data is map
+        && data.keys().hasAll([
+          'slotId',
+          'mediaType',
+          'title',
+          'subtitle',
+          'mediaUrl',
+          'targetUrl',
+          'advertiserName',
+          'isActive',
+          'displayOrder',
+          'uploadedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slotId',
+          'mediaType',
+          'title',
+          'subtitle',
+          'mediaUrl',
+          'targetUrl',
+          'advertiserName',
+          'isActive',
+          'displayOrder',
+          'uploadedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.slotId is string
+        && data.mediaType is string && data.mediaType in ['flyer', 'video']
+        && isValidSlotMediaMatch(data.slotId, data.mediaType)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.subtitle is string && data.subtitle.size() <= 280
+        && data.mediaUrl is string && data.mediaUrl.size() >= 8 && data.mediaUrl.size() <= 1000 && data.mediaUrl.matches('^https?://.+')
+        && isUrlOrEmpty(data.targetUrl, 500)
+        && data.advertiserName is string && data.advertiserName.size() <= 120
+        && data.isActive is bool
+        && data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 999
+        && data.uploadedByUid is string && isValidId(data.uploadedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data, adminUid) {
+      return data is map
+        && data.keys().hasAll(['uid', 'displayName', 'role', 'grantedByUid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'grantedByUid', 'createdAt'])
+        && data.uid is string && data.uid == adminUid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role is string && data.role == 'admin'
+        && data.grantedByUid is string && isValidId(data.grantedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExhibitor(data) {
+      return data is map
+        && data.keys().hasAll([
+          'companyName',
+          'slug',
+          'regNumber',
+          'ownerName',
+          'representative',
+          'country',
+          'countryCode',
+          'city',
+          'address',
+          'category',
+          'hallId',
+          'email',
+          'whatsapp',
+          'website',
+          'description',
+          'productsSummary',
+          'logoUrl',
+          'bannerUrl',
+          'productImages',
+          'videoUrl',
+          'catalogueUrl',
+          'socialLinks',
+          'status',
+          'isFeatured',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'companyName',
+          'slug',
+          'regNumber',
+          'ownerName',
+          'representative',
+          'country',
+          'countryCode',
+          'city',
+          'address',
+          'category',
+          'hallId',
+          'email',
+          'whatsapp',
+          'website',
+          'description',
+          'productsSummary',
+          'logoUrl',
+          'bannerUrl',
+          'productImages',
+          'videoUrl',
+          'catalogueUrl',
+          'socialLinks',
+          'status',
+          'isFeatured',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 140
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 120 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.regNumber is string && data.regNumber.size() <= 80
+        && data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 120
+        && data.representative is string && data.representative.size() <= 120
+        && data.country is string && data.country.size() >= 2 && data.country.size() <= 80
+        && data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 6
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.address is string && data.address.size() <= 300
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 100
+        && data.hallId is string && data.hallId.size() >= 2 && data.hallId.size() <= 60
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 140
+        && data.whatsapp is string && data.whatsapp.size() <= 40
+        && isUrlOrEmpty(data.website, 300)
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 2000
+        && data.productsSummary is string && data.productsSummary.size() <= 1500
+        && isUrlOrEmpty(data.logoUrl, 1000)
+        && isUrlOrEmpty(data.bannerUrl, 1000)
+        && data.productImages is list && data.productImages.size() <= 6
+        && (data.productImages.size() == 0 || (data.productImages[0] is string && data.productImages[0].size() <= 1000 && data.productImages[0].matches('^https?://.+')))
+        && isUrlOrEmpty(data.videoUrl, 500)
+        && isUrlOrEmpty(data.catalogueUrl, 1000)
+        && data.socialLinks is string && data.socialLinks.size() <= 500
+        && data.status is string && data.status in ['pending', 'approved', 'rejected', 'suspended']
+        && data.isFeatured is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEnquiry(data) {
+      return data is map
+        && data.keys().hasAll([
+          'exhibitorId',
+          'exhibitorName',
+          'visitorName',
+          'visitorEmail',
+          'visitorPhone',
+          'companyName',
+          'subject',
+          'message',
+          'enquiryType',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'exhibitorId',
+          'exhibitorName',
+          'visitorName',
+          'visitorEmail',
+          'visitorPhone',
+          'companyName',
+          'subject',
+          'message',
+          'enquiryType',
+          'status',
+          'createdAt'
+        ])
+        && data.exhibitorId is string && isValidId(data.exhibitorId)
+        && data.exhibitorName is string && data.exhibitorName.size() >= 1 && data.exhibitorName.size() <= 140
+        && data.visitorName is string && data.visitorName.size() >= 2 && data.visitorName.size() <= 120
+        && data.visitorEmail is string && data.visitorEmail.size() >= 5 && data.visitorEmail.size() <= 140
+        && data.visitorPhone is string && data.visitorPhone.size() <= 40
+        && data.companyName is string && data.companyName.size() <= 140
+        && data.subject is string && data.subject.size() <= 160
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 2000
+        && data.enquiryType is string && data.enquiryType in ['enquiry', 'quotation']
+        && data.status is string && data.status in ['new', 'reviewed', 'closed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMeeting(data) {
+      return data is map
+        && data.keys().hasAll([
+          'exhibitorId',
+          'exhibitorName',
+          'visitorName',
+          'visitorEmail',
+          'visitorPhone',
+          'companyName',
+          'preferredDate',
+          'topic',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'exhibitorId',
+          'exhibitorName',
+          'visitorName',
+          'visitorEmail',
+          'visitorPhone',
+          'companyName',
+          'preferredDate',
+          'topic',
+          'status',
+          'createdAt'
+        ])
+        && data.exhibitorId is string && isValidId(data.exhibitorId)
+        && data.exhibitorName is string && data.exhibitorName.size() >= 1 && data.exhibitorName.size() <= 140
+        && data.visitorName is string && data.visitorName.size() >= 2 && data.visitorName.size() <= 120
+        && data.visitorEmail is string && data.visitorEmail.size() >= 5 && data.visitorEmail.size() <= 140
+        && data.visitorPhone is string && data.visitorPhone.size() <= 40
+        && data.companyName is string && data.companyName.size() <= 140
+        && data.preferredDate is string && data.preferredDate.size() <= 60
+        && data.topic is string && data.topic.size() >= 3 && data.topic.size() <= 300
+        && data.status is string && data.status in ['pending', 'confirmed', 'completed', 'cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: /mediaItems/{itemId} ---
+    match /mediaItems/{itemId} {
+      allow get: if isValidId(itemId) && (existing().isActive == true || isAdmin());
+      allow list: if existing().isActive == true || isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(itemId)
+        && isValidMediaItem(incoming())
+        && incoming().uploadedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerified()
+        && isValidId(itemId)
+        && isValidMediaItem(incoming())
+        && incoming().uploadedByUid == existing().uploadedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slotId',
+          'mediaType',
+          'title',
+          'subtitle',
+          'mediaUrl',
+          'targetUrl',
+          'advertiserName',
+          'isActive',
+          'displayOrder',
+          'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isVerified() && isValidId(itemId) && isAdmin();
+    }
+
+    // --- Collection: /admins/{adminUid} ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isBootstrappedAdmin()
+        && isValidId(adminUid)
+        && isValidAdminUser(incoming(), adminUid)
+        && incoming().grantedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isBootstrappedAdmin()
+        && isValidId(adminUid)
+        && adminUid != request.auth.uid;
+    }
+
+    // --- Collection: /exhibitors/{exhibitorId} ---
+    match /exhibitors/{exhibitorId} {
+      // Only approved virtual exhibition stalls are publicly visible.
+      allow get: if isValidId(exhibitorId) && (existing().status == 'approved' || isAdmin());
+      allow list: if existing().status == 'approved' || isAdmin();
+
+      // Anyone may submit an exhibitor application, strictly forced to pending & non-featured.
+      allow create: if isValidId(exhibitorId)
+        && isValidExhibitor(incoming())
+        && incoming().status == 'pending'
+        && incoming().isFeatured == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Only verified admins can approve, reject, suspend, feature, or edit stalls.
+      allow update: if isVerified()
+        && isValidId(exhibitorId)
+        && isValidExhibitor(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'companyName',
+          'slug',
+          'regNumber',
+          'ownerName',
+          'representative',
+          'country',
+          'countryCode',
+          'city',
+          'address',
+          'category',
+          'hallId',
+          'email',
+          'whatsapp',
+          'website',
+          'description',
+          'productsSummary',
+          'logoUrl',
+          'bannerUrl',
+          'productImages',
+          'videoUrl',
+          'catalogueUrl',
+          'socialLinks',
+          'status',
+          'isFeatured',
+          'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isVerified() && isValidId(exhibitorId) && isAdmin();
+    }
+
+    // --- Collection: /exhibitionEnquiries/{enquiryId} ---
+    match /exhibitionEnquiries/{enquiryId} {
+      // Private PII — admin read/manage only.
+      allow get: if isVerified() && isValidId(enquiryId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(enquiryId)
+        && isValidEnquiry(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(enquiryId)
+        && isValidEnquiry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().exhibitorId == existing().exhibitorId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && isAdmin();
+
+      allow delete: if isVerified() && isValidId(enquiryId) && isAdmin();
+    }
+
+    // --- Collection: /exhibitionMeetings/{meetingId} ---
+    match /exhibitionMeetings/{meetingId} {
+      // Private PII — admin read/manage only.
+      allow get: if isVerified() && isValidId(meetingId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(meetingId)
+        && isValidMeeting(incoming())
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(meetingId)
+        && isValidMeeting(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().exhibitorId == existing().exhibitorId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && isAdmin();
+
+      allow delete: if isVerified() && isValidId(meetingId) && isAdmin();
+    }
+
+    // =========================================================================
+    // WBC INTERNATIONAL CHAT — HARDENED SECURITY RULES
+    // =========================================================================
+
+    function isNotSuspended() {
+      return isAdmin()
+        || !exists(/databases/$(database)/documents/chatUsers/$(request.auth.uid))
+        || get(/databases/$(database)/documents/chatUsers/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isParentConvMember(convId) {
+      return isVerified()
+        && (isAdmin()
+          || (exists(/databases/$(database)/documents/conversations/$(convId))
+            && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.memberUids));
+    }
+
+    function isValidChatUserPublic(data, uid) {
+      return data is map
+        && data.keys().hasAll([
+          'uid', 'displayName', 'photoUrl', 'country', 'companyName',
+          'designation', 'about', 'availability', 'lastSeenAt', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoUrl', 'country', 'companyName',
+          'designation', 'about', 'availability', 'lastSeenAt', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isUrlOrEmpty(data.photoUrl, 1000)
+        && data.country is string && data.country.size() <= 80
+        && data.companyName is string && data.companyName.size() <= 140
+        && data.designation is string && data.designation.size() <= 120
+        && data.about is string && data.about.size() <= 400
+        && data.availability is string && data.availability in ['online', 'away', 'busy', 'offline']
+        && data.lastSeenAt is timestamp
+        && data.status is string && data.status in ['active', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatUserPrivate(data) {
+      return data is map
+        && data.keys().hasAll([
+          'email', 'notifyInApp', 'notifySound', 'notifyPreview',
+          'showReadReceipts', 'showOnlineStatus', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email', 'notifyInApp', 'notifySound', 'notifyPreview',
+          'showReadReceipts', 'showOnlineStatus', 'updatedAt'
+        ])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 140
+        && data.notifyInApp is bool
+        && data.notifySound is bool
+        && data.notifyPreview is bool
+        && data.showReadReceipts is bool
+        && data.showOnlineStatus is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data, convId) {
+      return data is map
+        && data.keys().hasAll([
+          'id', 'type', 'name', 'description', 'createdByUid',
+          'memberUids', 'adminUids', 'lastMessageText', 'lastMessageAt',
+          'lastMessageSenderUid', 'lastMessageType', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'type', 'name', 'description', 'createdByUid',
+          'memberUids', 'adminUids', 'lastMessageText', 'lastMessageAt',
+          'lastMessageSenderUid', 'lastMessageType', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == convId && isValidId(data.id)
+        && data.type is string && data.type in ['direct', 'group']
+        && data.name is string && data.name.size() <= 120
+        && (data.type == 'direct' || data.name.size() >= 2)
+        && data.description is string && data.description.size() <= 300
+        && data.createdByUid is string && isValidId(data.createdByUid)
+        && data.memberUids is list && data.memberUids.size() >= 2 && data.memberUids.size() <= 50
+        && (data.type != 'direct' || data.memberUids.size() == 2)
+        && data.adminUids is list && data.adminUids.size() >= 1 && data.adminUids.size() <= 10
+        && data.lastMessageText is string && data.lastMessageText.size() <= 300
+        && data.lastMessageAt is timestamp
+        && data.lastMessageSenderUid is string && data.lastMessageSenderUid.size() <= 128
+        && data.lastMessageType is string && data.lastMessageType in ['text', 'file']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data is map
+        && data.keys().hasAll([
+          'senderUid', 'senderName', 'type', 'text', 'fileId', 'fileName',
+          'fileMime', 'fileSize', 'status', 'readByUids', 'isDeleted',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'senderUid', 'senderName', 'type', 'text', 'fileId', 'fileName',
+          'fileMime', 'fileSize', 'status', 'readByUids', 'isDeleted',
+          'createdAt', 'updatedAt'
+        ])
+        && data.senderUid is string && isValidId(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.type is string && data.type in ['text', 'file']
+        && data.text is string && data.text.size() <= 4000
+        && data.fileId is string && data.fileId.size() <= 128
+        && data.fileName is string && data.fileName.size() <= 200
+        && data.fileMime is string && data.fileMime.size() <= 140
+        && data.fileSize is int && data.fileSize >= 0 && data.fileSize <= 716800
+        && data.status is string && data.status in ['sent', 'delivered', 'read']
+        && data.readByUids is list && data.readByUids.size() <= 50
+        && data.isDeleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (data.isDeleted == true || (data.type == 'text' && data.text.size() >= 1) || (data.type == 'file' && data.fileId.size() >= 1));
+    }
+
+    function isValidAllowedMime(mime) {
+      return mime in [
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint',
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'image/gif'
+      ];
+    }
+
+    function isValidAllowedExt(ext) {
+      return ext in ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'webp', 'gif'];
+    }
+
+    function isValidChatFile(data, fileId) {
+      return data is map
+        && data.keys().hasAll([
+          'id', 'conversationId', 'uploaderUid', 'uploaderName', 'allowedUids',
+          'fileName', 'mimeType', 'ext', 'sizeBytes', 'chunkCount',
+          'isDeleted', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'conversationId', 'uploaderUid', 'uploaderName', 'allowedUids',
+          'fileName', 'mimeType', 'ext', 'sizeBytes', 'chunkCount',
+          'isDeleted', 'createdAt'
+        ])
+        && data.id is string && data.id == fileId && isValidId(data.id)
+        && data.conversationId is string && isValidId(data.conversationId)
+        && data.uploaderUid is string && isValidId(data.uploaderUid)
+        && data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 120
+        && data.allowedUids is list && data.allowedUids.size() >= 1 && data.allowedUids.size() <= 50
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.mimeType is string && isValidAllowedMime(data.mimeType)
+        && data.ext is string && isValidAllowedExt(data.ext)
+        && data.sizeBytes is int && data.sizeBytes >= 1 && data.sizeBytes <= 716800
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 6
+        && data.isDeleted is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatFileChunk(data) {
+      return data is map
+        && data.keys().hasAll(['index', 'data', 'uploaderUid', 'createdAt'])
+        && data.keys().hasOnly(['index', 'data', 'uploaderUid', 'createdAt'])
+        && data.index is int && data.index >= 0 && data.index <= 5
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 260000
+        && data.uploaderUid is string && isValidId(data.uploaderUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatNotification(data) {
+      return data is map
+        && data.keys().hasAll([
+          'recipientUid', 'senderUid', 'senderName', 'conversationId',
+          'type', 'title', 'body', 'isRead', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'recipientUid', 'senderUid', 'senderName', 'conversationId',
+          'type', 'title', 'body', 'isRead', 'createdAt'
+        ])
+        && data.recipientUid is string && isValidId(data.recipientUid)
+        && data.senderUid is string && isValidId(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.conversationId is string && data.conversationId.size() <= 128
+        && data.type is string && data.type in ['message', 'group_add', 'file', 'system']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.body is string && data.body.size() <= 300
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatReport(data) {
+      return data is map
+        && data.keys().hasAll([
+          'reporterUid', 'reporterName', 'targetType', 'targetId',
+          'conversationId', 'reason', 'details', 'status', 'adminNote',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterUid', 'reporterName', 'targetType', 'targetId',
+          'conversationId', 'reason', 'details', 'status', 'adminNote',
+          'createdAt', 'updatedAt'
+        ])
+        && data.reporterUid is string && isValidId(data.reporterUid)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 120
+        && data.targetType is string && data.targetType in ['user', 'message', 'file', 'group']
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.conversationId is string && data.conversationId.size() <= 128
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 120
+        && data.details is string && data.details.size() <= 1000
+        && data.status is string && data.status in ['open', 'reviewed', 'resolved', 'dismissed']
+        && data.adminNote is string && data.adminNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /chatUsers/{uid} ---
+    match /chatUsers/{uid} {
+      allow get: if isVerified() && isValidId(uid);
+      allow list: if isVerified();
+
+      allow create: if isVerified()
+        && isValidId(uid)
+        && uid == request.auth.uid
+        && isValidChatUserPublic(incoming(), uid)
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastSeenAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(uid)
+        && isValidChatUserPublic(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (uid == request.auth.uid
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'photoUrl', 'country', 'companyName',
+              'designation', 'about', 'availability', 'lastSeenAt', 'updatedAt'
+            ]))
+          || (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(uid);
+
+      // Owner-only private email & notification settings
+      match /private/{docId} {
+        allow get: if isVerified()
+          && isValidId(uid)
+          && docId == 'account'
+          && (request.auth.uid == uid || isAdmin());
+        allow list: if false;
+
+        allow create, update: if isVerified()
+          && isValidId(uid)
+          && docId == 'account'
+          && request.auth.uid == uid
+          && isValidChatUserPrivate(incoming())
+          && incoming().updatedAt == request.time;
+
+        allow delete: if isAdmin() && isValidId(uid) && docId == 'account';
+      }
+    }
+
+    // --- Collection: /conversations/{convId} ---
+    match /conversations/{convId} {
+      allow get: if isVerified()
+        && isValidId(convId)
+        && (request.auth.uid in existing().memberUids || isAdmin());
+      allow list: if isVerified()
+        && (request.auth.uid in existing().memberUids || isAdmin());
+
+      allow create: if isVerified()
+        && isNotSuspended()
+        && isValidId(convId)
+        && isValidConversation(incoming(), convId)
+        && incoming().createdByUid == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && request.auth.uid in incoming().adminUids
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastMessageAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(convId)
+        && isValidConversation(incoming(), convId)
+        && incoming().id == existing().id
+        && incoming().type == existing().type
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isNotSuspended()
+            && request.auth.uid in existing().memberUids
+            && incoming().lastMessageSenderUid == request.auth.uid
+            && incoming().lastMessageAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessageText', 'lastMessageAt', 'lastMessageSenderUid',
+              'lastMessageType', 'updatedAt'
+            ]))
+          || (existing().type == 'group'
+            && (request.auth.uid in existing().adminUids || isAdmin())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'description', 'memberUids', 'adminUids',
+              'lastMessageText', 'lastMessageAt', 'lastMessageSenderUid',
+              'lastMessageType', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isAdmin() && isValidId(convId);
+
+      // Subcollection: /conversations/{convId}/messages/{msgId}
+      match /messages/{msgId} {
+        allow get: if isValidId(convId) && isValidId(msgId) && isParentConvMember(convId);
+        allow list: if isValidId(convId) && isParentConvMember(convId);
+
+        allow create: if isValidId(convId)
+          && isValidId(msgId)
+          && isParentConvMember(convId)
+          && isNotSuspended()
+          && isValidChatMessage(incoming())
+          && incoming().senderUid == request.auth.uid
+          && incoming().isDeleted == false
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(convId)
+          && isValidId(msgId)
+          && isParentConvMember(convId)
+          && isValidChatMessage(incoming())
+          && incoming().senderUid == existing().senderUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'readByUids', 'updatedAt'])
+            || ((request.auth.uid == existing().senderUid || isAdmin())
+              && incoming().isDeleted == true
+              && incoming().text == ''
+              && incoming().diff(existing()).affectedKeys().hasOnly(['isDeleted', 'text', 'updatedAt']))
+          );
+
+        allow delete: if isAdmin() && isValidId(convId) && isValidId(msgId);
+      }
+
+      // Subcollection: /conversations/{convId}/readState/{uid}
+      match /readState/{uid} {
+        allow get: if isValidId(convId) && isValidId(uid) && isParentConvMember(convId);
+        allow list: if isValidId(convId) && isParentConvMember(convId);
+
+        allow create, update: if isValidId(convId)
+          && isValidId(uid)
+          && isParentConvMember(convId)
+          && request.auth.uid == uid
+          && incoming().keys().hasAll(['uid', 'lastReadAt'])
+          && incoming().keys().hasOnly(['uid', 'lastReadAt'])
+          && incoming().uid == uid
+          && incoming().lastReadAt == request.time;
+
+        allow delete: if isAdmin() && isValidId(convId) && isValidId(uid);
+      }
+    }
+
+    // --- Collection: /chatFiles/{fileId} (Free-tier access-controlled files) ---
+    match /chatFiles/{fileId} {
+      allow get: if isVerified()
+        && isValidId(fileId)
+        && (request.auth.uid in existing().allowedUids
+          || existing().uploaderUid == request.auth.uid
+          || isAdmin());
+      allow list: if isVerified()
+        && (request.auth.uid in existing().allowedUids
+          || existing().uploaderUid == request.auth.uid
+          || isAdmin());
+
+      allow create: if isVerified()
+        && isNotSuspended()
+        && isValidId(fileId)
+        && isValidChatFile(incoming(), fileId)
+        && incoming().uploaderUid == request.auth.uid
+        && request.auth.uid in incoming().allowedUids
+        && isParentConvMember(incoming().conversationId)
+        && incoming().isDeleted == false
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(fileId)
+        && (existing().uploaderUid == request.auth.uid || isAdmin())
+        && incoming().uploaderUid == existing().uploaderUid
+        && incoming().conversationId == existing().conversationId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isDeleted'])
+        && incoming().isDeleted is bool;
+
+      allow delete: if isAdmin() && isValidId(fileId);
+
+      // Chunk subcollection: /chatFiles/{fileId}/chunks/{chunkId}
+      match /chunks/{chunkId} {
+        allow get, list: if isVerified()
+          && isValidId(fileId)
+          && exists(/databases/$(database)/documents/chatFiles/$(fileId))
+          && (request.auth.uid in get(/databases/$(database)/documents/chatFiles/$(fileId)).data.allowedUids
+            || get(/databases/$(database)/documents/chatFiles/$(fileId)).data.uploaderUid == request.auth.uid
+            || isAdmin());
+
+        allow create: if isVerified()
+          && isNotSuspended()
+          && isValidId(fileId)
+          && isValidId(chunkId)
+          && exists(/databases/$(database)/documents/chatFiles/$(fileId))
+          && get(/databases/$(database)/documents/chatFiles/$(fileId)).data.uploaderUid == request.auth.uid
+          && isValidChatFileChunk(incoming())
+          && incoming().uploaderUid == request.auth.uid
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(fileId) && isValidId(chunkId);
+      }
+    }
+
+    // --- Collection: /chatNotifications/{notifId} ---
+    match /chatNotifications/{notifId} {
+      allow get: if isVerified()
+        && isValidId(notifId)
+        && (existing().recipientUid == request.auth.uid || isAdmin());
+      allow list: if isVerified()
+        && (existing().recipientUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isNotSuspended()
+        && isValidId(notifId)
+        && isValidChatNotification(incoming())
+        && incoming().senderUid == request.auth.uid
+        && incoming().isRead == false
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(notifId)
+        && existing().recipientUid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+        && incoming().isRead is bool;
+
+      allow delete: if isVerified()
+        && isValidId(notifId)
+        && (existing().recipientUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: /chatReports/{reportId} ---
+    match /chatReports/{reportId} {
+      allow get: if isAdmin() && isValidId(reportId);
+      allow list: if isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(reportId)
+        && isValidChatReport(incoming())
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(reportId)
+        && isValidChatReport(incoming())
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // =========================================================================
+    // PRESIDENTIAL VIP MEMBERSHIP & OFFICIAL SERVICE PROVIDER NETWORK RULES
+    // =========================================================================
+
+    function isValidMembershipSettings(data) {
+      return data is map
+        && data.keys().hasAll([
+          'currency', 'vipFeeAmount', 'vipRenewalAmount', 'providerFeeAmount',
+          'renewalMonths', 'referralCommissionPct', 'projectCommissionPct',
+          'jvFacilitationPct', 'paymentInstructions', 'paymentMethods',
+          'feesConfigured', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'currency', 'vipFeeAmount', 'vipRenewalAmount', 'providerFeeAmount',
+          'renewalMonths', 'referralCommissionPct', 'projectCommissionPct',
+          'jvFacilitationPct', 'paymentInstructions', 'paymentMethods',
+          'feesConfigured', 'updatedByUid', 'updatedAt'
+        ])
+        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8
+        && data.vipFeeAmount is number && data.vipFeeAmount >= 0 && data.vipFeeAmount <= 100000000
+        && data.vipRenewalAmount is number && data.vipRenewalAmount >= 0 && data.vipRenewalAmount <= 100000000
+        && data.providerFeeAmount is number && data.providerFeeAmount >= 0 && data.providerFeeAmount <= 100000000
+        && data.renewalMonths is int && data.renewalMonths >= 1 && data.renewalMonths <= 120
+        && data.referralCommissionPct is number && data.referralCommissionPct >= 0 && data.referralCommissionPct <= 100
+        && data.projectCommissionPct is number && data.projectCommissionPct >= 0 && data.projectCommissionPct <= 100
+        && data.jvFacilitationPct is number && data.jvFacilitationPct >= 0 && data.jvFacilitationPct <= 100
+        && data.paymentInstructions is string && data.paymentInstructions.size() <= 2000
+        && data.paymentMethods is list && data.paymentMethods.size() <= 10
+        && (data.paymentMethods.size() == 0 || (data.paymentMethods[0] is string && data.paymentMethods[0].size() <= 80))
+        && data.feesConfigured is bool
+        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVipMembership(data, uid) {
+      return data is map
+        && data.keys().hasAll([
+          'uid', 'applicationRef', 'membershipId', 'fullName', 'email',
+          'phone', 'whatsapp', 'country', 'city', 'companyName', 'designation',
+          'businessRegNo', 'supportingDocUrl', 'notes', 'status',
+          'paymentVerified', 'issueDate', 'expiryDate', 'verificationCode',
+          'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'applicationRef', 'membershipId', 'fullName', 'email',
+          'phone', 'whatsapp', 'country', 'city', 'companyName', 'designation',
+          'businessRegNo', 'supportingDocUrl', 'notes', 'status',
+          'paymentVerified', 'issueDate', 'expiryDate', 'verificationCode',
+          'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.applicationRef is string && data.applicationRef.size() >= 3 && data.applicationRef.size() <= 64
+        && data.membershipId is string && data.membershipId.size() <= 64
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 140
+        && data.phone is string && data.phone.size() <= 40
+        && data.whatsapp is string && data.whatsapp.size() <= 40
+        && data.country is string && data.country.size() >= 2 && data.country.size() <= 80
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.companyName is string && data.companyName.size() <= 140
+        && data.designation is string && data.designation.size() <= 120
+        && data.businessRegNo is string && data.businessRegNo.size() <= 80
+        && isUrlOrEmpty(data.supportingDocUrl, 500)
+        && data.notes is string && data.notes.size() <= 1000
+        && data.status is string && data.status in [
+          'draft', 'submitted', 'payment_pending', 'payment_under_review',
+          'under_verification', 'approved', 'active', 'renewal_due',
+          'expired', 'suspended', 'rejected'
+        ]
+        && data.paymentVerified is bool
+        && data.issueDate is string && data.issueDate.size() <= 40
+        && data.expiryDate is string && data.expiryDate.size() <= 40
+        && data.verificationCode is string && data.verificationCode.size() <= 64
+        && data.adminNote is string && data.adminNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVipPayment(data) {
+      return data is map
+        && data.keys().hasAll([
+          'applicantUid', 'applicantName', 'purpose', 'paymentRef', 'amount',
+          'currency', 'method', 'transactionId', 'paymentDate', 'receiptUrl',
+          'verificationStatus', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'applicantUid', 'applicantName', 'purpose', 'paymentRef', 'amount',
+          'currency', 'method', 'transactionId', 'paymentDate', 'receiptUrl',
+          'verificationStatus', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.applicantUid is string && isValidId(data.applicantUid)
+        && data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 120
+        && data.purpose is string && data.purpose in ['vip_membership', 'vip_renewal', 'provider_registration']
+        && data.paymentRef is string && data.paymentRef.size() >= 3 && data.paymentRef.size() <= 64
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000000
+        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8
+        && data.method is string && data.method.size() >= 2 && data.method.size() <= 64
+        && data.transactionId is string && data.transactionId.size() >= 2 && data.transactionId.size() <= 100
+        && data.paymentDate is string && data.paymentDate.size() >= 4 && data.paymentDate.size() <= 40
+        && isUrlOrEmpty(data.receiptUrl, 500)
+        && data.verificationStatus is string && data.verificationStatus in ['pending', 'under_review', 'verified', 'rejected']
+        && data.adminNote is string && data.adminNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidServiceProviderApp(data) {
+      return data is map
+        && data.keys().hasAll([
+          'applicationRef', 'applicantUid', 'vipMembershipId', 'fullName',
+          'designation', 'country', 'city', 'phone', 'whatsapp', 'email',
+          'companyName', 'businessRegNo', 'establishedYear', 'website',
+          'businessAddress', 'countryOfReg', 'companyProfile', 'logoUrl',
+          'primaryCategory', 'additionalCategories', 'serviceDescription',
+          'experienceYears', 'countriesServed', 'targetMarkets', 'languagesSupported',
+          'docRegCertUrl', 'docLicenseUrl', 'docTaxUrl', 'docProfilePdfUrl',
+          'docRepIdUrl', 'docSupportUrl', 'declarationAccepted', 'status',
+          'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'applicationRef', 'applicantUid', 'vipMembershipId', 'fullName',
+          'designation', 'country', 'city', 'phone', 'whatsapp', 'email',
+          'companyName', 'businessRegNo', 'establishedYear', 'website',
+          'businessAddress', 'countryOfReg', 'companyProfile', 'logoUrl',
+          'primaryCategory', 'additionalCategories', 'serviceDescription',
+          'experienceYears', 'countriesServed', 'targetMarkets', 'languagesSupported',
+          'docRegCertUrl', 'docLicenseUrl', 'docTaxUrl', 'docProfilePdfUrl',
+          'docRepIdUrl', 'docSupportUrl', 'declarationAccepted', 'status',
+          'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.applicationRef is string && data.applicationRef.size() >= 3 && data.applicationRef.size() <= 64
+        && data.applicantUid is string && isValidId(data.applicantUid)
+        && data.vipMembershipId is string && data.vipMembershipId.size() >= 2 && data.vipMembershipId.size() <= 64
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.designation is string && data.designation.size() <= 120
+        && data.country is string && data.country.size() >= 2 && data.country.size() <= 80
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.phone is string && data.phone.size() <= 40
+        && data.whatsapp is string && data.whatsapp.size() <= 40
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 140
+        && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 140
+        && data.businessRegNo is string && data.businessRegNo.size() <= 80
+        && data.establishedYear is string && data.establishedYear.size() <= 10
+        && isUrlOrEmpty(data.website, 300)
+        && data.businessAddress is string && data.businessAddress.size() <= 300
+        && data.countryOfReg is string && data.countryOfReg.size() <= 80
+        && data.companyProfile is string && data.companyProfile.size() >= 10 && data.companyProfile.size() <= 2000
+        && isUrlOrEmpty(data.logoUrl, 500)
+        && data.primaryCategory is string && data.primaryCategory.size() >= 2 && data.primaryCategory.size() <= 100
+        && data.additionalCategories is list && data.additionalCategories.size() <= 15
+        && (data.additionalCategories.size() == 0 || (data.additionalCategories[0] is string && data.additionalCategories[0].size() <= 100))
+        && data.serviceDescription is string && data.serviceDescription.size() >= 10 && data.serviceDescription.size() <= 2000
+        && data.experienceYears is string && data.experienceYears.size() <= 40
+        && data.countriesServed is string && data.countriesServed.size() <= 300
+        && data.targetMarkets is string && data.targetMarkets.size() <= 300
+        && data.languagesSupported is string && data.languagesSupported.size() <= 200
+        && isUrlOrEmpty(data.docRegCertUrl, 500)
+        && isUrlOrEmpty(data.docLicenseUrl, 500)
+        && isUrlOrEmpty(data.docTaxUrl, 500)
+        && isUrlOrEmpty(data.docProfilePdfUrl, 500)
+        && isUrlOrEmpty(data.docRepIdUrl, 500)
+        && isUrlOrEmpty(data.docSupportUrl, 500)
+        && data.declarationAccepted is bool && data.declarationAccepted == true
+        && data.status is string && data.status in ['submitted', 'under_review', 'documents_required', 'approved', 'active', 'suspended', 'rejected']
+        && data.adminNote is string && data.adminNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOfficialProvider(data) {
+      return data is map
+        && data.keys().hasAll([
+          'ownerUid', 'vipMembershipId', 'certificateCode', 'companyName',
+          'logoUrl', 'country', 'city', 'primaryCategory', 'approvedCategories',
+          'industry', 'introduction', 'servicesOffered', 'website',
+          'businessContact', 'whatsapp', 'languagesSupported', 'targetMarkets',
+          'status', 'issueDate', 'expiryDate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'vipMembershipId', 'certificateCode', 'companyName',
+          'logoUrl', 'country', 'city', 'primaryCategory', 'approvedCategories',
+          'industry', 'introduction', 'servicesOffered', 'website',
+          'businessContact', 'whatsapp', 'languagesSupported', 'targetMarkets',
+          'status', 'issueDate', 'expiryDate', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.vipMembershipId is string && data.vipMembershipId.size() >= 2 && data.vipMembershipId.size() <= 64
+        && data.certificateCode is string && data.certificateCode.size() >= 3 && data.certificateCode.size() <= 64
+        && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 140
+        && isUrlOrEmpty(data.logoUrl, 500)
+        && data.country is string && data.country.size() >= 2 && data.country.size() <= 80
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.primaryCategory is string && data.primaryCategory.size() >= 2 && data.primaryCategory.size() <= 100
+        && data.approvedCategories is list && data.approvedCategories.size() >= 1 && data.approvedCategories.size() <= 16
+        && data.approvedCategories[0] is string && data.approvedCategories[0].size() <= 100
+        && data.industry is string && data.industry.size() <= 120
+        && data.introduction is string && data.introduction.size() <= 2000
+        && data.servicesOffered is string && data.servicesOffered.size() <= 2000
+        && isUrlOrEmpty(data.website, 300)
+        && data.businessContact is string && data.businessContact.size() <= 140
+        && data.whatsapp is string && data.whatsapp.size() <= 40
+        && data.languagesSupported is string && data.languagesSupported.size() <= 200
+        && data.targetMarkets is string && data.targetMarkets.size() <= 300
+        && data.status is string && data.status in ['active', 'suspended']
+        && data.issueDate is string && data.issueDate.size() <= 40
+        && data.expiryDate is string && data.expiryDate.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVipVerification(data, code) {
+      return data is map
+        && data.keys().hasAll([
+          'code', 'kind', 'holderName', 'companyName', 'country',
+          'status', 'issueDate', 'expiryDate', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'kind', 'holderName', 'companyName', 'country',
+          'status', 'issueDate', 'expiryDate', 'updatedAt'
+        ])
+        && data.code is string && data.code == code && isValidId(data.code)
+        && data.kind is string && data.kind in ['vip', 'provider']
+        && data.holderName is string && data.holderName.size() >= 2 && data.holderName.size() <= 140
+        && data.companyName is string && data.companyName.size() <= 140
+        && data.country is string && data.country.size() <= 80
+        && data.status is string && data.status in ['active', 'suspended', 'expired', 'revoked']
+        && data.issueDate is string && data.issueDate.size() <= 40
+        && data.expiryDate is string && data.expiryDate.size() <= 40
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVipCommission(data) {
+      return data is map
+        && data.keys().hasAll([
+          'providerUid', 'providerName', 'invoiceRef', 'category', 'amount',
+          'currency', 'percentage', 'agreementRef', 'status', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'providerUid', 'providerName', 'invoiceRef', 'category', 'amount',
+          'currency', 'percentage', 'agreementRef', 'status', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.providerUid is string && isValidId(data.providerUid)
+        && data.providerName is string && data.providerName.size() >= 2 && data.providerName.size() <= 140
+        && data.invoiceRef is string && data.invoiceRef.size() >= 3 && data.invoiceRef.size() <= 64
+        && data.category is string && data.category in [
+          'membership_fee', 'renewal_fee', 'provider_fee',
+          'referral_commission', 'project_commission', 'jv_fee', 'marketing_package'
+        ]
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000000
+        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8
+        && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
+        && data.agreementRef is string && data.agreementRef.size() <= 80
+        && data.status is string && data.status in ['pending', 'invoiced', 'paid', 'disputed', 'cancelled']
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVipNotification(data) {
+      return data is map
+        && data.keys().hasAll(['recipientUid', 'title', 'body', 'category', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['recipientUid', 'title', 'body', 'category', 'isRead', 'createdAt'])
+        && data.recipientUid is string && isValidId(data.recipientUid)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.body is string && data.body.size() <= 500
+        && data.category is string && data.category in ['vip', 'payment', 'provider', 'renewal', 'system']
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVipAuditLog(data) {
+      return data is map
+        && data.keys().hasAll(['actorUid', 'actorEmail', 'action', 'targetCollection', 'targetId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'targetCollection', 'targetId', 'summary', 'createdAt'])
+        && data.actorUid is string && isValidId(data.actorUid)
+        && data.actorEmail is string && data.actorEmail.size() <= 140
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 100
+        && data.targetCollection is string && data.targetCollection.size() <= 64
+        && data.targetId is string && data.targetId.size() <= 128
+        && data.summary is string && data.summary.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: /membershipSettings/{configId} ---
+    match /membershipSettings/{configId} {
+      allow get: if isValidId(configId) && (configId == 'default' || isAdmin());
+      allow list: if isAdmin();
+
+      allow create, update: if isAdmin()
+        && isValidId(configId)
+        && isValidMembershipSettings(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // --- Collection: /vipMemberships/{uid} ---
+    match /vipMemberships/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(uid)
+        && uid == request.auth.uid
+        && isValidVipMembership(incoming(), uid)
+        && incoming().status in ['draft', 'submitted', 'payment_pending']
+        && incoming().membershipId == ''
+        && incoming().paymentVerified == false
+        && incoming().verificationCode == ''
+        && incoming().issueDate == ''
+        && incoming().expiryDate == ''
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(uid)
+        && isValidVipMembership(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().applicationRef == existing().applicationRef
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth.uid == uid
+            && incoming().membershipId == existing().membershipId
+            && incoming().paymentVerified == existing().paymentVerified
+            && incoming().issueDate == existing().issueDate
+            && incoming().expiryDate == existing().expiryDate
+            && incoming().verificationCode == existing().verificationCode
+            && incoming().adminNote == existing().adminNote
+            && incoming().status in ['submitted', 'payment_pending', 'payment_under_review']
+            && existing().status in ['draft', 'submitted', 'payment_pending', 'payment_under_review', 'rejected', 'renewal_due', 'expired']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phone', 'whatsapp', 'country', 'city',
+              'companyName', 'designation', 'businessRegNo', 'supportingDocUrl',
+              'notes', 'status', 'updatedAt'
+            ]))
+          || (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'membershipId', 'status', 'paymentVerified', 'issueDate',
+              'expiryDate', 'verificationCode', 'adminNote', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // --- Collection: /vipPayments/{paymentId} ---
+    match /vipPayments/{paymentId} {
+      allow get: if isVerified()
+        && isValidId(paymentId)
+        && (existing().applicantUid == request.auth.uid || isAdmin());
+      allow list: if isVerified()
+        && (existing().applicantUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(paymentId)
+        && isValidVipPayment(incoming())
+        && incoming().applicantUid == request.auth.uid
+        && incoming().verificationStatus == 'under_review'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(paymentId)
+        && isValidVipPayment(incoming())
+        && incoming().applicantUid == existing().applicantUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'verificationStatus', 'adminNote', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    // --- Collection: /serviceProviderApps/{appId} ---
+    match /serviceProviderApps/{appId} {
+      allow get: if isVerified()
+        && isValidId(appId)
+        && (existing().applicantUid == request.auth.uid || isAdmin());
+      allow list: if isVerified()
+        && (existing().applicantUid == request.auth.uid || isAdmin());
+
+      // MANDATORY RULE: Only Active Presidential VIP Members may submit Service Provider applications.
+      allow create: if isVerified()
+        && isValidId(appId)
+        && isValidServiceProviderApp(incoming())
+        && incoming().applicantUid == request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin()
+          || (exists(/databases/$(database)/documents/vipMemberships/$(request.auth.uid))
+            && get(/databases/$(database)/documents/vipMemberships/$(request.auth.uid)).data.status == 'active'));
+
+      allow update: if isVerified()
+        && isValidId(appId)
+        && isValidServiceProviderApp(incoming())
+        && incoming().applicantUid == existing().applicantUid
+        && incoming().applicationRef == existing().applicationRef
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().applicantUid == request.auth.uid
+            && existing().status == 'documents_required'
+            && incoming().status == 'under_review'
+            && incoming().adminNote == existing().adminNote
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'companyProfile', 'serviceDescription', 'website', 'logoUrl',
+              'docRegCertUrl', 'docLicenseUrl', 'docTaxUrl', 'docProfilePdfUrl',
+              'docRepIdUrl', 'docSupportUrl', 'status', 'updatedAt'
+            ]))
+          || (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'adminNote', 'primaryCategory', 'additionalCategories', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isAdmin() && isValidId(appId);
+    }
+
+    // --- Collection: /officialProviders/{providerId} (Public Directory) ---
+    match /officialProviders/{providerId} {
+      allow get: if isValidId(providerId) && (existing().status == 'active' || isAdmin());
+      allow list: if existing().status == 'active' || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(providerId)
+        && isValidOfficialProvider(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(providerId)
+        && isValidOfficialProvider(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().certificateCode == existing().certificateCode
+        && incoming().vipMembershipId == existing().vipMembershipId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().ownerUid == request.auth.uid
+            && existing().status == 'active'
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'logoUrl', 'introduction', 'servicesOffered', 'website',
+              'businessContact', 'whatsapp', 'languagesSupported',
+              'targetMarkets', 'updatedAt'
+            ]))
+          || isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(providerId);
+    }
+
+    // --- Collection: /vipVerifications/{code} (Public non-PII QR verification) ---
+    match /vipVerifications/{code} {
+      allow get: if isValidId(code);
+      allow list: if isAdmin();
+
+      allow create, update: if isAdmin()
+        && isValidId(code)
+        && isValidVipVerification(incoming(), code)
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(code);
+    }
+
+    // --- Collection: /vipCommissions/{recordId} ---
+    match /vipCommissions/{recordId} {
+      allow get: if isVerified()
+        && isValidId(recordId)
+        && (existing().providerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified()
+        && (existing().providerUid == request.auth.uid || isAdmin());
+
+      allow create: if isAdmin()
+        && isValidId(recordId)
+        && isValidVipCommission(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(recordId)
+        && isValidVipCommission(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'amount', 'percentage', 'agreementRef', 'status', 'notes', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(recordId);
+    }
+
+    // --- Collection: /vipNotifications/{notifId} ---
+    match /vipNotifications/{notifId} {
+      allow get: if isVerified()
+        && isValidId(notifId)
+        && (existing().recipientUid == request.auth.uid || isAdmin());
+      allow list: if isVerified()
+        && (existing().recipientUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(notifId)
+        && isValidVipNotification(incoming())
+        && (incoming().recipientUid == request.auth.uid || isAdmin())
+        && incoming().isRead == false
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(notifId)
+        && existing().recipientUid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+        && incoming().isRead is bool;
+
+      allow delete: if isVerified()
+        && isValidId(notifId)
+        && (existing().recipientUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: /vipAuditLogs/{logId} ---
+    match /vipAuditLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(logId)
+        && isValidVipAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

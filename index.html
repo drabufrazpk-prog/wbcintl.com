@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WBC International — World Business Collaboration</title>
+    <meta name="description" content="Official corporate introduction website for WBC International (www.wbcintl.com). Connecting the world, empowering business, and creating global opportunities across 100 countries and 1,000 cities." />
+    <meta property="og:title" content="WBC International — World Business Collaboration" />
+    <meta property="og:description" content="Connect • Expand • Succeed Worldwide. Global business networking, memberships, joint ventures, and trade across 100 countries and 1,000 cities." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/assets/aistudio/logo_last_cdfab8b2.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" href="/assets/aistudio/logo_last_cdfab8b2.png" />
+    <link rel="apple-touch-icon" href="/assets/aistudio/logo_last_cdfab8b2.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script type="text/javascript">
+      (function () {
+        var GOOGLE_MAP = {
+          'en-US': 'en', 'en-GB': 'en', 'en-CA': 'en', 'en-AU': 'en', 'en-NZ': 'en', 'en-AT': 'en',
+          'ur-PK': 'ur', 'ar-SA': 'ar', 'es-ES': 'es', 'az-AZ': 'az', 'fr-FR': 'fr', 'de-DE': 'de',
+          'pt-BR': 'pt', 'pt-PT': 'pt', 'zh-CN': 'zh-CN', 'zh-TW': 'zh-TW', 'ja-JP': 'ja', 'ko-KR': 'ko',
+          'it-IT': 'it', 'nl-NL': 'nl', 'tr-TR': 'tr', 'ru-RU': 'ru', 'bn-BD': 'bn', 'fa-IR': 'fa',
+          'id-ID': 'id', 'ms-MY': 'ms', 'th-TH': 'th', 'vi-VN': 'vi', 'fil-PH': 'tl', 'sw-KE': 'sw',
+          'pl-PL': 'pl', 'ro-RO': 'ro', 'el-GR': 'el', 'uk-UA': 'uk', 'sv-SE': 'sv', 'da-DK': 'da',
+          'nb-NO': 'no', 'fi-FI': 'fi', 'ne-NP': 'ne', 'es-AR': 'es', 'es-CL': 'es', 'lv-LV': 'lv',
+          'tg-TJ': 'tg', 'bs-BA': 'bs', 'hu-HU': 'hu', 'sr-RS': 'sr', 'hr-HR': 'hr', 'cs-CZ': 'cs',
+          'sk-SK': 'sk', 'si-LK': 'si'
+        };
+        var RTL_LOCALES = { 'ur-PK': true, 'ar-SA': true, 'fa-IR': true };
+        try {
+          var saved = window.localStorage.getItem('wbc_selected_locale');
+          if (saved && GOOGLE_MAP[saved]) {
+            document.documentElement.lang = saved;
+            document.documentElement.dir = RTL_LOCALES[saved] ? 'rtl' : 'ltr';
+            var gt = GOOGLE_MAP[saved];
+            if (gt === 'en') {
+              document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+            } else {
+              document.cookie = 'googtrans=/en/' + gt + '; path=/;';
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="google_translate_element" aria-hidden="true"></div>
+    <div id="root"></div>
+    <script type="text/javascript">
+      window.__wbcGtReady = false;
+      window.__wbcGtError = false;
+      function googleTranslateElementInit() {
+        try {
+          if (window.google && window.google.translate) {
+            new window.google.translate.TranslateElement(
+              {
+                pageLanguage: 'en',
+                includedLanguages: 'en,ur,ar,es,az,fr,de,pt,zh-CN,zh-TW,ja,ko,it,nl,tr,ru,bn,fa,id,ms,th,vi,tl,sw,pl,ro,el,uk,sv,da,no,fi,ne,lv,tg,bs,hu,sr,hr,cs,sk,si',
+                autoDisplay: false,
+              },
+              'google_translate_element'
+            );
+            window.__wbcGtReady = true;
+          }
+        } catch (e) {
+          window.__wbcGtError = true;
+        }
+      }
+    </script>
+    <script
+      id="wbc-gt-script"
+      type="text/javascript"
+      src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"
+      async
+      onerror="window.__wbcGtError = true;"
+    ></script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

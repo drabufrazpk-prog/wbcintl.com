@@ -1,0 +1,213 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-navy-950: #050f1e;
+  --color-navy-900: #0a1b34;
+  --color-navy-800: #11294b;
+  --color-navy-700: #1c3b67;
+  --color-gold-300: #ebd189;
+  --color-gold-400: #d9b65c;
+  --color-gold-500: #c59b38;
+  --color-gold-600: #9f791e;
+  --color-gold-700: #7f5f12;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: #ffffff;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid #c59b38;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth infinite marquee for 100 country flags */
+@keyframes wbc-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-wbc-marquee {
+  display: flex;
+  width: max-content;
+  animation: wbc-marquee 140s linear infinite;
+  will-change: transform;
+}
+
+.animate-wbc-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Subtle glossy shine sweep and soft halo ring for the round WhatsApp orb */
+@keyframes wa-shine-sweep {
+  0%, 58% {
+    transform: translateX(-160%) skewX(-24deg);
+  }
+  82%, 100% {
+    transform: translateX(220%) skewX(-24deg);
+  }
+}
+
+@keyframes wa-glow-ring {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.28);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.28);
+    opacity: 0;
+  }
+}
+
+.animate-wa-shine {
+  animation: wa-shine-sweep 4.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-wa-ring {
+  animation: wa-glow-ring 2.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-wbc-marquee {
+    animation: none;
+    overflow-x: auto;
+    width: 100%;
+  }
+  .animate-wa-shine,
+  .animate-wa-ring {
+    animation: none;
+    opacity: 0;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Clean custom scrollbar for horizontal sections and code viewer */
+.wbc-scroll::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+.wbc-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.wbc-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+.wbc-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(197, 155, 56, 0.7);
+}
+
+/* Hide default Google Translate toolbar so the custom 50-language selector controls translation cleanly */
+#google_translate_element,
+.goog-te-banner-frame.skiptranslate,
+iframe.goog-te-banner-frame,
+.goog-te-balloon-frame,
+#goog-gt-tt,
+.VIpgJd-ZVi9od-ORHb-OEVmcd,
+.VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
+.VIpgJd-ZVi9od-l4eHX-hSRGPd,
+.skiptranslate > iframe {
+  display: none !important;
+  visibility: hidden !important;
+}
+body {
+  top: 0px !important;
+  position: static !important;
+}
+.goog-text-highlight {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Complete RTL layout support for Urdu (ur-PK), Arabic (ar-SA), and Persian (fa-IR) */
+html[dir="rtl"] body {
+  direction: rtl;
+  text-align: right;
+  font-family: "Noto Sans Arabic", var(--font-sans);
+}
+
+html[dir="rtl"] h1,
+html[dir="rtl"] h2,
+html[dir="rtl"] h3,
+html[dir="rtl"] h4,
+html[dir="rtl"] .font-display {
+  font-family: "Noto Sans Arabic", var(--font-display);
+  letter-spacing: normal;
+}
+
+html[dir="rtl"] input,
+html[dir="rtl"] textarea,
+html[dir="rtl"] select {
+  text-align: right;
+}
+
+html[dir="rtl"] input[type="email"],
+html[dir="rtl"] input[type="url"],
+html[dir="rtl"] input[type="tel"],
+html[dir="rtl"] .wbc-ltr-isolate {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+html[dir="rtl"] input[type="email"],
+html[dir="rtl"] input[type="url"],
+html[dir="rtl"] input[type="tel"] {
+  text-align: left;
+}
+
+html[dir="rtl"] .text-left {
+  text-align: right;
+}
+
+html[dir="rtl"] .text-right {
+  text-align: left;
+}
+
+/* Keep icons paired cleanly inside RTL forms and search boxes */
+html[dir="rtl"] input.pl-9,
+html[dir="rtl"] input.pl-10 {
+  padding-left: 0.75rem;
+  padding-right: 2.25rem;
+}
+
+/* Keep floating WhatsApp orb nicely anchored on the logical end side without colliding */
+html[dir="rtl"] .wbc-wa-float {
+  right: auto;
+  left: 1.25rem;
+}
+
+/* Ensure infinite horizontal marquee always animates smoothly in LTR space */
+.wbc-marquee-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
